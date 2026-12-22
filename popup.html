@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  /* DaisyUI "business" theme — low-key variant. Hues match Business but
+     desaturated and slightly cooler so nothing shouts. */
+  :root {
+    --primary:        #2D5278;  /* muted navy */
+    --primary-hover:  #3A6489;
+    --secondary:      #6E7E89;  /* muted slate */
+    --accent:         #C66B4D;  /* muted terracotta */
+    --base-100:       #1F2227;
+    --base-200:       #181B1F;
+    --base-300:       #121518;
+    --base-content:   #BFC4CB;
+    --base-muted:     #7A828D;
+    --border:         #2A2F36;
+    --success:        #6A9A75;  /* muted forest */
+    --action:         #4A7556;  /* forest, dark enough for white text */
+    --error:          #D98A80;  /* light brick, readable on the dark base */
+    --warning:        #B59052;  /* muted amber */
+    --mark-bg:        #B59052;
+    --mark-content:   #181B1F;
+    --shadow-inset:   inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  /* Light variant — same hues, lifted base. */
+  @media (prefers-color-scheme: light) {
+    :root {
+      --base-100:     #FAFAFB;
+      --base-200:     #F1F2F4;
+      --base-300:     #E4E7EB;
+      --base-content: #25292E;
+      --base-muted:   #5C6470;
+      --border:       #D5D9DE;
+      --success:      #4A7556;
+      --error:        #A04A40;
+      --mark-bg:      #E8D4A0;
+      --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    }
+  }
+
+  html, body { margin: 0; }
+  body {
+    width: 420px;
+    padding: 14px 14px 12px;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-100);
+  }
+
+  /* Header: icon + product name + (once extracted) the video title. */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  header svg { width: 24px; height: 24px; flex: none; display: block; }
+  .titles { flex: 1; min-width: 0; }
+  /* Right-side utility cluster (play/pause + DeepSeek balance). Tighter
+     internal gap than the parent header so the two chips read as one
+     anchored top-right unit, not as the tail of a flat row. */
+  .header-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  /* Status line and the Auto tick share a row: status takes the slack, the tick
+     sits on the right content margin. */
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  /* Auto-summarise tick. Wears .toggle-row so it matches the transcript toggles;
+     these override only what sitting on the status row needs. */
+  #auto-row {
+    flex: none;
+    margin-bottom: 0;
+    cursor: pointer;
+  }
+  #auto-row:hover { color: var(--base-content); }
+  #auto-row input { cursor: pointer; }
+  h1 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--base-content);
+  }
+  /* Video title under the product name, truncated to one line. */
+  .sub {
+    font-size: 11px;
+    color: var(--base-muted);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Status line — loading, errors, success confirmations. */
+  #status {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    min-height: 16px;
+    color: var(--base-muted);
+    word-break: break-word;
+  }
+  .ok  { color: var(--success); font-weight: 500; }
+  .err { color: var(--error);   font-weight: 500; }
+
+  /* Busy state. Extraction routinely takes ~2.5 s (the player has to fetch the
+     caption track before we can read it), so a static line reads as frozen. */
+  .busy::before {
+    content: '';
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 1.5px solid var(--border);
+    border-top-color: var(--base-content);
+    border-radius: 50%;
+    animation: status-spin 0.7s linear infinite;
+  }
+  @keyframes status-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .busy::before { animation: none; }
+  }
+
+  /* Search filter, sits immediately above the preview pane. */
+  #search {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    font: 12px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-200);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  #search:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(45, 82, 120, 0.30);
+  }
+
+  /* Segmented preview — scrollable, each row is a timestamp chip + caption text. */
+  #preview {
+    height: 160px;
+    overflow-y: auto;
+    margin-bottom: 10px;
+    padding: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--base-content);
+    background: var(--base-200);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .seg {
+    display: flex;
+    gap: 8px;
+    padding: 2px 0;
+    align-items: baseline;
+  }
+  /* Clickable timestamp — seeks the video to that point when pressed. */
+  .seg .t {
+    flex: none;
+    padding: 1px 5px;
+    font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.1s ease, color 0.1s ease;
+  }
+  .seg .t:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary-hover);
+  }
+  .seg .txt { flex: 1; min-width: 0; word-wrap: break-word; }
+  /* When the "include timestamps" toggle is off, hide the chips. */
+  #preview.no-stamps .t { display: none; }
+
+  /* Search-match highlight. */
+  mark {
+    background: var(--mark-bg);
+    color: var(--mark-content);
+    padding: 0 1px;
+    border-radius: 2px;
+  }
+
+  /* Toggle rows for "include timestamps" and "strip non-speech". */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--base-muted);
+    user-select: none;
+  }
+  .toggle-row input { margin: 0; accent-color: var(--primary); }
+
+  /* Primary action (Copy) — muted slate. Calm, utilitarian. */
+  button.primary {
+    width: 100%;
+    margin-top: 4px;
+    padding: 10px 12px;
+    font: 600 14px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: #fff;
+    background: var(--secondary);
+    border: 1px solid var(--secondary);
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: var(--shadow-inset), 0 1px 2px rgba(0, 0, 0, 0.15);
+    transition: filter 0.12s ease, transform 0.04s ease, box-shadow 0.12s ease;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+  button.primary:active { transform: translateY(1px); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25); }
+
+  /* Secondary action (Summarise) — muted forest green, signals the AI feature.
+     Padding/font matched to .primary so Copy and Summarise sit at the same size. */
+  button.secondary {
+    width: 100%;
+    margin-top: 6px;
+    padding: 10px 12px;
+    font: 600 14px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: #fff;
+    background: var(--action);
+    border: 1px solid var(--action);
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: var(--shadow-inset), 0 1px 2px rgba(0, 0, 0, 0.15);
+    transition: filter 0.12s ease, transform 0.04s ease;
+  }
+  button.secondary:hover { filter: brightness(1.08); }
+  button.secondary:active { transform: translateY(1px); }
+  button.secondary:disabled { opacity: 0.55; cursor: not-allowed; filter: none; transform: none; }
+
+  /* Persisted custom-prompt line that sits beneath Summarise. Plain input,
+     no accent border — keeps the popup quiet. */
+  .extra-prompt-wrap { position: relative; margin-top: 6px; }
+  #extra-prompt {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 28px 7px 9px;
+    font: 12px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-200);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  #extra-prompt::placeholder { color: var(--base-muted); }
+  #extra-prompt:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(45, 82, 120, 0.30);
+  }
+
+  /* Lock in the input's right edge. Unlocked (default): the instruction is
+     cleared when the popup opens on a different video/page. Locked: kept. */
+  #extra-lock {
+    position: absolute;
+    top: 50%;
+    right: 5px;
+    transform: translateY(-50%);
+    display: flex;
+    padding: 3px;
+    color: var(--base-muted);
+    background: none;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.1s ease, color 0.1s ease;
+  }
+  #extra-lock:hover { opacity: 1; }
+  #extra-lock[aria-pressed="true"] { color: var(--base-content); opacity: 1; }
+  #extra-lock svg { width: 12px; height: 12px; }
+  #extra-lock .shackle-open { display: none; }
+  #extra-lock[aria-pressed="false"] .shackle-open { display: inline; }
+  #extra-lock[aria-pressed="false"] .shackle-closed { display: none; }
+
+  /* Download chips row + diagnostic-copy button share the same chip style. */
+  .export-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--base-muted);
+  }
+  .export-row button,
+  #copy-debug {
+    padding: 5px 9px;
+    font: 500 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-300);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.1s ease, border-color 0.1s ease;
+  }
+  .export-row button:hover,
+  #copy-debug:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+
+  /* Diagnostic-copy button shown only on scrape failure. */
+  #debug-row { margin: -4px 0 10px; }
+
+  /* Summary pane — appears after a successful DeepSeek call. */
+  #summary-section {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  #summary-content {
+    max-height: 200px;
+    overflow-y: auto;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--base-content);
+    background: var(--base-200);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  #summary-content ul { margin: 0; padding-left: 18px; }
+  #summary-content li { margin-bottom: 4px; }
+  /* Direct-answer paragraph rendered above the bullets when the user
+     supplied an "Custom instruction" request and the model answered it inline. */
+  .summary-prefix {
+    margin: 0 0 8px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--base-content);
+  }
+  /* Inline timestamp chips inside summary bullets — same look as preview
+     chips (.seg .t) but flow inline with surrounding text. Click seeks
+     the video via the same delegated handler. */
+  #summary-content .t {
+    display: inline-block;
+    margin: 0 1px;
+    padding: 1px 5px;
+    font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+    vertical-align: baseline;
+    transition: background-color 0.1s ease, color 0.1s ease;
+  }
+  #summary-content .t:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary-hover);
+  }
+  /* Faint label shown above a restored-from-cache summary. */
+  .summary-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-size: 10px;
+    color: var(--base-muted);
+  }
+  .summary-meta button {
+    padding: 0;
+    font: inherit;
+    color: var(--secondary);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .summary-meta button:hover { color: var(--primary); text-decoration: underline; }
+
+  .summary-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .summary-actions button {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 9px;
+    font: 500 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-300);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+  }
+  .summary-actions button:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .summary-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: var(--base-300);
+    color: var(--base-muted);
+  }
+
+  /* Wrapper around the Settings disclosure so the utility cluster (GitHub +
+     tip jar) can sit on the same line as the "Settings" summary AND stay
+     visible when the disclosure is collapsed (siblings of <details>, not
+     children — children get hidden by the browser when closed). */
+  .settings-row { position: relative; }
+
+  /* Collapsible settings — always visible (outside #controls) so users can
+     configure keys before extraction succeeds. */
+  #settings {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--base-muted);
+  }
+  #settings summary {
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 0;
+    list-style: none;
+  }
+  #settings summary::-webkit-details-marker { display: none; }
+  #settings summary::before {
+    content: '▸';
+    display: inline-block;
+    width: 12px;
+    margin-right: 2px;
+    transition: transform 0.15s ease;
+  }
+  #settings[open] summary::before { transform: rotate(90deg); }
+  #settings summary:hover { color: var(--base-content); }
+
+  /* Visual category separators inside Settings. Each section is a <details>
+     so it can collapse independently — keeps the popup quiet for users who
+     only need to enter an API key. The "AI provider" section opens by
+     default; everything else stays closed until the user expands it.
+     Indented ~14px (matches the parent Settings caret + space) so each
+     subsection visually nests under the parent disclosure. */
+  .settings-section {
+    margin-top: 12px;
+    padding-top: 10px;
+    padding-left: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .settings-section:first-of-type {
+    margin-top: 8px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  /* Collapse caret on each subsection's <summary>, mirroring the parent
+     #settings disclosure so the visual language is consistent. */
+  details.settings-section > summary {
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    padding: 2px 0;
+    display: flex;
+    align-items: center;
+  }
+  details.settings-section > summary::-webkit-details-marker { display: none; }
+  details.settings-section > summary::before {
+    content: '▸';
+    display: inline-block;
+    width: 12px;
+    margin-right: 4px;
+    color: var(--base-muted);
+    transition: transform 0.15s ease;
+  }
+  details.settings-section[open] > summary::before { transform: rotate(90deg); }
+  details.settings-section > summary > .settings-heading { margin: 0; }
+  details.settings-section > .settings-grid,
+  details.settings-section > .settings-hint,
+  details.settings-section > .shortcut-row {
+    margin-top: 8px;
+  }
+  .settings-heading {
+    margin: 0 0 8px;
+    font: 600 10px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--secondary);
+  }
+
+  .settings-grid { display: grid; gap: 8px; }
+  .settings-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .settings-grid label span {
+    font-size: 11px;
+    color: var(--base-muted);
+  }
+  .settings-grid input,
+  .settings-grid select,
+  .settings-grid textarea {
+    padding: 5px 7px;
+    font: 11px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-200);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .settings-grid textarea {
+    resize: vertical;
+    min-height: 50px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    line-height: 1.4;
+  }
+  .settings-grid input:focus,
+  .settings-grid select:focus,
+  .settings-grid textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(45, 82, 120, 0.30);
+  }
+
+  /* Model picker: dropdown + ↻ load button on one row, optional free-text
+     ID underneath. Mirrors .settings-grid label spacing. */
+  .settings-grid [hidden] { display: none; }
+  .model-field { display: flex; flex-direction: column; gap: 3px; }
+  .model-field > label { font-size: 11px; color: var(--base-muted); }
+  .model-row { display: flex; gap: 6px; align-items: center; }
+  .model-row select { flex: 1; min-width: 0; }
+  .model-row .zoom-step { flex: none; height: 24px; width: 24px; }
+  #model-hint.err { font-weight: 400; }
+
+  /* Zoom slider row: −/+ buttons flank a native range input with a live %
+     readout on the right. The range uses the same muted slate accent as the
+     primary action button so it visually belongs with the rest of the popup. */
+  .zoom-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .zoom-row input[type="range"] {
+    flex: 1;
+    padding: 0;
+    background: transparent;
+    border: none;
+    accent-color: var(--primary);
+    height: 18px;
+  }
+  .zoom-step {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    font: 600 13px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-200);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .zoom-step:hover { background: var(--base-300, var(--base-200)); }
+  .zoom-step:disabled { opacity: 0.4; cursor: default; }
+  .zoom-value {
+    min-width: 38px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--base-muted);
+  }
+  /* Transient highlight applied when the user clicks an action that needs a
+     field they haven't filled in yet — guides their eye to the right spot. */
+  .settings-grid input.attention,
+  .settings-grid select.attention,
+  .settings-grid textarea.attention {
+    border-color: var(--warning);
+    animation: attention-pulse 1.4s ease-in-out 2;
+  }
+  @keyframes attention-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(181, 144, 82, 0); }
+    50%      { box-shadow: 0 0 0 4px rgba(181, 144, 82, 0.45); }
+  }
+  .settings-hint {
+    font-size: 10px;
+    color: var(--base-muted);
+    line-height: 1.4;
+    margin-top: 6px;
+  }
+
+  /* Tiny utility cluster (GitHub + tip jar) anchored to the top-right of the
+     Settings row. Sits as a sibling of the <details> so it stays visible even
+     when the disclosure is collapsed. Top offset is tuned so icon centres line
+     up with the x-height of "Settings" (lowercase visual centre, not the
+     full line-box centre). */
+  .settings-utility {
+    position: absolute;
+    top: 19px;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .settings-utility a {
+    display: inline-flex;
+    align-items: center;
+    color: var(--base-muted);
+    transition: color 0.1s ease;
+  }
+  .settings-utility a:hover { color: var(--accent); }
+  .settings-utility svg { width: 14px; height: 14px; display: block; }
+
+  /* Per-transcript controls (toggles + downloads) tucked under the preview
+     inside the transcript disclosure. Subtle divider keeps them separate
+     from the segment list above. */
+  .transcript-controls {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .transcript-controls .toggle-row { margin-bottom: 6px; }
+  .transcript-controls .export-row { margin-top: 8px; }
+
+  /* Collapsible transcript wrapper — visually mirrors the Settings
+     disclosure below so the two rows read as the same UI element. */
+  #transcript-pane {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--base-muted);
+  }
+  #transcript-pane > summary {
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    padding: 2px 0;
+    display: flex;
+    align-items: center;
+  }
+  #transcript-pane > summary::-webkit-details-marker { display: none; }
+  #transcript-pane > summary::before {
+    content: '▸';
+    display: inline-block;
+    width: 12px;
+    margin-right: 2px;
+    transition: transform 0.15s ease;
+  }
+  #transcript-pane[open] > summary::before { transform: rotate(90deg); }
+  #transcript-pane > summary:hover { color: var(--base-content); }
+  #transcript-pane > summary .seg-count {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--base-muted);
+  }
+
+  [hidden] { display: none !important; }
+
+  /* DeepSeek balance pill in the top-right of the header. Only shown when the
+     configured provider is DeepSeek and a key is set. Colour shifts at the
+     thresholds set in popup.js (red < $0.20, amber $0.20–$0.50, otherwise the
+     default text colour). */
+  #balance {
+    flex: none;
+    padding: 3px 7px;
+    font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--base-content);
+    background: var(--base-300);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    white-space: nowrap;
+  }
+  #balance.bal-warn { color: var(--warning); border-color: var(--warning); }
+  #balance.bal-low  { color: var(--error);   border-color: var(--error); }
+  #balance.bal-err  { color: var(--base-muted); }
+
+  /* Play/pause toggle in the header — only revealed in YouTube mode after
+     a successful extraction. Visual weight matches the balance pill so the
+     header reads as one row of utilities. */
+  #play-pause-btn {
+    flex: none;
+    padding: 2px 7px;
+    font: 600 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-300);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+  }
+  #play-pause-btn:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+
+  /* Shortcut display inside Settings. */
+  .shortcut-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--base-muted);
+  }
+  .shortcut-row code {
+    font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--base-content);
+  }
+  .keys { display: inline-flex; gap: 4px; }
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    font: 600 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    color: var(--base-content);
+    background: var(--base-300);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    box-shadow: var(--shadow-inset);
+  }
+</style>
+</head>
+<body>
+  <header>
+    <!-- Dark slate tile with three stacked "transcript lines" and a small
+         timestamp chip next to the top line — matches the toolbar icon. -->
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <defs>
+        <linearGradient id="slateGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#5A5A5F"/>
+          <stop offset="1" stop-color="#3A3A40"/>
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="46" height="46" rx="10" ry="10"
+            fill="url(#slateGrad)" stroke="#2A2A2E" stroke-width="1"/>
+      <!-- Timestamp chip, aligned with the top line. -->
+      <rect x="6.8" y="12.5" width="5" height="5" rx="1" ry="1" fill="#DDDDE1"/>
+      <!-- Three text lines of varying widths, rounded ends. -->
+      <rect x="14.4" y="12.85" width="23"   height="4.3" rx="2.15" ry="2.15" fill="#DDDDE1"/>
+      <rect x="14.4" y="21.85" width="19.2" height="4.3" rx="2.15" ry="2.15" fill="#DDDDE1"/>
+      <rect x="14.4" y="30.85" width="14.4" height="4.3" rx="2.15" ry="2.15" fill="#DDDDE1"/>
+    </svg>
+    <div class="titles">
+      <h1>Summary Toolbox</h1>
+      <div id="videoTitle" class="sub" hidden></div>
+    </div>
+    <!-- Top-right utility cluster — play/pause toggle and DeepSeek balance.
+         Tighter internal spacing makes them read as a single anchored unit. -->
+    <div class="header-actions">
+      <!-- Toggles play/pause on the YouTube tab without closing the popup.
+           Hidden until a YouTube extraction succeeds (revealed in init()). -->
+      <button id="play-pause-btn" type="button" hidden title="Play / pause (or press space)">⏯</button>
+      <!-- DeepSeek remaining-credit pill. Populated by refreshBalance() when
+           the provider is DeepSeek; hidden otherwise. -->
+      <div id="balance" hidden title="DeepSeek balance"></div>
+    </div>
+  </header>
+
+  <!-- Loading / error / success line. -->
+  <div class="status-row">
+    <div id="status" class="busy" role="status">Extracting transcript…</div>
+    <!-- Summarise as soon as the popup opens. Off by default. Skipped when a
+         cached summary is already on screen, so revisiting a page doesn't
+         re-spend tokens replacing a result the user can already see. -->
+    <label id="auto-row" class="toggle-row" title="Summarise automatically when the popup opens">
+      <input type="checkbox" id="auto-summarise">
+      Auto
+    </label>
+  </div>
+
+  <!-- On scrape failure the popup may offer a diagnostic the user can copy
+       back. Hidden unless scrapePage returned a debug payload. -->
+  <div id="debug-row" hidden>
+    <button id="copy-debug" type="button">Copy diagnostic</button>
+  </div>
+
+  <!-- 1. ACTIONS — primary buttons first so the user can act without
+       scrolling. Summary lands here, immediately under the buttons that
+       generated it. -->
+  <div id="controls" hidden>
+    <button id="copy" class="primary">Copy transcript</button>
+    <button id="summarize" class="secondary" type="button">Summarise</button>
+    <!-- Extra-focus line; appended to the system prompt on every Summarise
+         click. Pressing Enter triggers Summarise. The lock decides whether it
+         survives a move to another video/page. -->
+    <div class="extra-prompt-wrap">
+      <input id="extra-prompt" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Custom instruction…">
+      <button id="extra-lock" type="button" aria-pressed="false"
+              aria-label="Keep instruction for every video and page">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <rect x="3" y="7" width="10" height="7.5" rx="1.5"/>
+          <path class="shackle-closed" d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+          <path class="shackle-open" d="M5.5 7V5a2.5 2.5 0 0 1 4.9-.7"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Summary result — populated after a successful LLM call. -->
+    <div id="summary-section" hidden>
+      <div id="summary-content"></div>
+      <div class="summary-actions">
+        <button id="copy-summary" type="button">Copy</button>
+        <button id="save-obsidian" type="button">Save to Obsidian</button>
+        <button id="save-notion" type="button">Save to Notion</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. TRANSCRIPT — the source content + every control that shapes it
+       (search, toggles, export). Collapsible; auto-collapses after a
+       successful Summarise so the summary above takes focus. -->
+  <details id="transcript-pane" hidden>
+    <summary>
+      <span>Transcript</span>
+      <span class="seg-count" id="seg-count"></span>
+    </summary>
+    <input id="search" type="search" placeholder="Search transcript…"
+           aria-label="Search transcript">
+    <div id="preview"></div>
+    <div class="transcript-controls">
+      <label class="toggle-row">
+        <input type="checkbox" id="stamps" checked>
+        Include timestamps
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="stripNoise">
+        Strip [Music], [Applause], etc.
+      </label>
+      <div class="export-row">
+        <span>Download:</span>
+        <button id="dl-txt" type="button">TXT</button>
+        <button id="dl-srt" type="button">SRT</button>
+      </div>
+    </div>
+  </details>
+
+  <!-- Always-visible config so keys can be set before any extraction.
+       Wrapper holds the support icon cluster as a sibling so the icons stay
+       on screen even when the Settings disclosure is collapsed. -->
+  <div class="settings-row">
+    <details id="settings">
+      <summary>Settings</summary>
+
+    <details class="settings-section">
+      <summary><h4 class="settings-heading">Display</h4></summary>
+      <div class="settings-grid">
+        <label>
+          <span>UI zoom</span>
+          <div class="zoom-row">
+            <button type="button" id="zoom-minus" class="zoom-step" aria-label="Decrease zoom">&minus;</button>
+            <input type="range" id="set-ui-zoom" min="90" max="140" step="5" value="100">
+            <button type="button" id="zoom-plus" class="zoom-step" aria-label="Increase zoom">+</button>
+            <span id="zoom-value" class="zoom-value">100%</span>
+          </div>
+        </label>
+      </div>
+      <div class="settings-hint">
+        For high-DPI screens where the popup reads small. Applies live and persists locally.
+      </div>
+    </details>
+
+    <details class="settings-section" open>
+      <summary><h4 class="settings-heading">AI provider</h4></summary>
+      <div class="settings-grid">
+        <label>
+          <span>Provider</span>
+          <select id="set-provider">
+            <option value="deepseek">DeepSeek</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="mistral">Mistral</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="custom">Custom endpoint (OpenAI-compatible)</option>
+          </select>
+        </label>
+        <label id="base-url-row" hidden>
+          <span>Base URL</span>
+          <input type="url" id="set-llm-base" placeholder="http://localhost:3001/v1" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          <span>API key</span>
+          <input type="password" id="set-llm-key" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="model-field">
+          <label for="set-llm-model">Model</label>
+          <div class="model-row">
+            <select id="set-llm-model"></select>
+            <button type="button" id="load-models" class="zoom-step" title="Load the full model list from the provider" aria-label="Load models from provider">&#8635;</button>
+          </div>
+          <input type="text" id="set-llm-model-custom" placeholder="Exact model ID" autocomplete="off" spellcheck="false" hidden>
+        </div>
+      </div>
+      <div class="settings-hint" id="model-hint"></div>
+    </details>
+
+    <details class="settings-section">
+      <summary><h4 class="settings-heading">Summary tuning</h4></summary>
+      <div class="settings-grid">
+        <label>
+          <span>Temperature (0–2, lower = more deterministic)</span>
+          <input type="number" id="set-summary-temp" min="0" max="2" step="0.1" placeholder="0.3">
+        </label>
+        <label>
+          <span>Max output tokens</span>
+          <input type="number" id="set-summary-max" min="50" max="8000" step="50" placeholder="2000">
+        </label>
+        <label>
+          <span>System prompt — YouTube mode</span>
+          <textarea id="set-yt-prompt" rows="4" placeholder="Leave empty for default" spellcheck="false"></textarea>
+        </label>
+        <label>
+          <span>System prompt — page mode</span>
+          <textarea id="set-page-prompt" rows="3" placeholder="Leave empty for default" spellcheck="false"></textarea>
+        </label>
+      </div>
+      <div class="settings-hint">
+        Prompts are pre-filled with the current defaults so you can see exactly what's sent to the provider. Edit freely — clear a field to revert to the built-in default on next popup open. The "Custom instruction" line above is appended on top of whichever prompt is active.
+      </div>
+    </details>
+
+    <details class="settings-section">
+      <summary><h4 class="settings-heading">Save to Obsidian</h4></summary>
+      <div class="settings-grid">
+        <label>
+          <span>Vault name</span>
+          <input type="text" id="set-obs-vault" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          <span>File path (e.g. Inbox/YouTube.md)</span>
+          <input type="text" id="set-obs-path" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <div class="settings-hint">
+        Requires the <strong>Advanced URI</strong> community plugin in your vault.
+      </div>
+    </details>
+
+    <details class="settings-section">
+      <summary><h4 class="settings-heading">Save to Notion</h4></summary>
+      <div class="settings-grid">
+        <label>
+          <span>Integration token</span>
+          <input type="password" id="set-notion-token" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          <span>Page link or ID</span>
+          <input type="text" id="set-notion-page" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <div class="settings-hint">
+        Needs an integration shared with the target page.
+      </div>
+    </details>
+
+    <details class="settings-section">
+      <summary><h4 class="settings-heading">Keyboard shortcut</h4></summary>
+      <div class="shortcut-row">
+        <span class="keys">
+          <kbd>&#8984;</kbd>
+          <kbd>&#8679;</kbd>
+          <kbd>O</kbd>
+        </span>
+        <span>Toggle popup</span>
+      </div>
+      <div class="settings-hint" style="margin-top: 4px;">
+        Rebind at <code>chrome://extensions/shortcuts</code>.
+      </div>
+    </details>
+
+    <div class="settings-hint">
+      All values are stored locally; nothing syncs.
+    </div>
+  </details>
+
+    <!-- Support links — sibling of the <details> so they stay visible whether
+         the disclosure is open or closed. Both open in a new tab. -->
+    <div class="settings-utility">
+      <a href="https://github.com/stefan-bc/summary-toolbox" target="_blank" rel="noreferrer noopener" title="View source on GitHub" aria-label="View source on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+        </svg>
+      </a>
+      <a href="https://buymeacoffee.com/stefanvca" target="_blank" rel="noreferrer noopener" title="Buy me a coffee" aria-label="Buy me a coffee">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17 8h1a4 4 0 0 1 0 8h-1"/>
+          <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/>
+          <line x1="6" y1="2" x2="6" y2="4"/>
+          <line x1="10" y1="2" x2="10" y2="4"/>
+          <line x1="14" y1="2" x2="14" y2="4"/>
+        </svg>
+      </a>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

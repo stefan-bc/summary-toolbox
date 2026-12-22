@@ -1,0 +1,4 @@
+# Cloudflare Pages: serve the website in site/, not the whole repository.
+name = "summary-toolbox"
+pages_build_output_dir = "./site"
+compatibility_date = "2026-12-01"
