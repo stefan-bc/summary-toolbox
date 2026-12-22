@@ -8,6 +8,7 @@ import { LENGTH, LINES, POINTS, clock } from "./content.js";
 import { AddToChrome, Section, link, useDark, wrap } from "./parts.jsx";
 
 const time = "text-time tabular-nums";
+const panel = "rounded-xl border bg-card p-4 shadow-lift sm:p-8";
 const gap = "pt-24 sm:pt-32 lg:pt-48";
 
 function Hero() {
@@ -53,7 +54,7 @@ function Clips() {
       </div>
       {/* The popup is on the right of every recording, so a phone shows that side, large enough to read. */}
       <video ref={video} src={ready ? `${src}.mp4` : undefined} poster={`${src}.webp`} muted playsInline preload="metadata" onEnded={next} aria-label={`Recording: ${CLIPS[clip][1]}`}
-        className="aspect-square w-full rounded-lg border object-cover object-right-top sm:aspect-[12/7]" />
+        className="aspect-square w-full rounded-xl border object-cover shadow-lift object-right-top sm:aspect-[12/7]" />
     </section>
   );
 }
@@ -71,7 +72,7 @@ function Transcript() {
   return (
     <Section name="Transcript" className={gap}>
       <p className="max-w-[56ch]">Search the transcript and click a time to jump to it in the video. Copy it, or download it as TXT or SRT.</p>
-      <div className="mt-8">
+      <div className={cn(panel, "mt-8")}>
         <div className="flex gap-3">
           <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search the transcript" aria-label="Search the transcript" className="h-12 px-4 text-base md:text-base" />
           <Button variant="outline" onClick={copy} className="h-12 px-4 text-base font-bold" aria-live="polite">{copied ? <Check /> : <Copy />}{copied ? "Copied" : <>Copy<span className="max-sm:sr-only"> transcript</span></>}</Button>
@@ -82,7 +83,7 @@ function Transcript() {
           <span className="text-muted-foreground">{clock(LENGTH)}</span>
         </div>
         <p role="status" className="mt-6 text-muted-foreground">{rows.length ? `${rows.length} of ${LINES.length} lines` : `No results for "${word}"`}</p>
-        <ul className="mt-2 h-[17.5rem] overflow-y-auto border-y" tabIndex={0} aria-label="Transcript">
+        <ul className="mt-2 h-[17.5rem] overflow-y-auto border-t" tabIndex={0} aria-label="Transcript">
           {rows.map(([s, t]) => (
             <li key={s} className="flex items-baseline border-b last:border-0">
               <button type="button" onClick={() => setNow(s)} aria-label={`Go to ${clock(s)}`} aria-current={s === now ? "true" : undefined} className={cn(time, "min-h-14 w-16 shrink-0 cursor-pointer text-left hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring sm:w-24", s === now && "font-bold")}>{clock(s)}</button>
@@ -99,10 +100,10 @@ function Summary() {
   return (
     <Section name="Summary" className={gap}>
       <p className="max-w-[56ch]">Five to seven points. For videos, each point has its time. Copy the summary, or save it to Obsidian or Notion.</p>
-      <ol className="mt-8">
-        {POINTS.map(([s, t]) => <li key={s} className="flex items-baseline border-t py-4 lg:py-5"><span className={cn(time, "w-16 shrink-0 sm:w-24")}>{clock(s)}</span><span className="type-1 font-bold">{t}</span></li>)}
+      <ol className={cn(panel, "mt-8 py-0! sm:py-0!")}>
+        {POINTS.map(([s, t]) => <li key={s} className="flex items-baseline border-b py-4 last:border-0 lg:py-5"><span className={cn(time, "w-16 shrink-0 sm:w-24")}>{clock(s)}</span><span className="type-1 font-bold">{t}</span></li>)}
       </ol>
-      <p className="max-w-[56ch] border-t pt-4">Summaries need an API key from Anthropic, DeepSeek, Google Gemini, Groq, Mistral, OpenAI or OpenRouter. <a href="help#api-key" className={link}>Add a key</a></p>
+      <p className="mt-6 max-w-[56ch]">Summaries need an API key from Anthropic, DeepSeek, Google Gemini, Groq, Mistral, OpenAI or OpenRouter. <a href="help#api-key" className={link}>Add a key</a></p>
     </Section>
   );
 }
